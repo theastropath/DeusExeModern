@@ -18,35 +18,59 @@ Deus Exe can load plugin DLLs of your own before the game starts, and notifies t
 
 ### Enabling plugins
 
-List the plugins in 'PluginList.ini', in the same 'System' directory as the executable, with one `Plugin` line per DLL. Deus Exe uses its own file for this, so the game's ini (which is redirected to 'Documents') is left untouched.
+List the plugins in `PluginList.ini`, in the same `System` directory as the executable, with one `Plugin` line per DLL. Deus Exe uses its own file for this, so the game's ini (which is redirected to `Documents`) is left untouched.
 
 ```ini
-\[DeusExe.Plugins]
+[DeusExe.Plugins]
 Plugin=MyDebugPlugin.dll
-Plugin=C:\\Tools\\AnotherPlugin.dll
+Plugin=C:\Tools\AnotherPlugin.dll
 ```
 
-Relative paths are resolved against the 'System' directory, absolute paths are used as-is, and the plugins are called in the order they're listed. A plugin's own dependencies are looked up in its folder. Loading is logged to the game log, including the reason a DLL was skipped; at most 32 plugins are loaded. Remove or comment out the line to disable a plugin.
+Relative paths are resolved against the `System` directory, absolute paths are used as-is, and the plugins are called in the order they're listed. A plugin's own dependencies are looked up in its folder. Loading is logged to the game log, including the reason a DLL was skipped; at most 32 plugins are loaded. Remove or comment out the line to disable a plugin.
 
 ### Writing a plugin
 
-Build a DLL that includes 'DeusExePlugin.h' (in the DeusExe source) and exports a single, undecorated entry point:
+Build a DLL against the current `DeusExePlugin.h` (in the DeusExe source) and export the undecorated `DeusExePluginMain` entry point. The current plugin ABI is version 2:
 
 ```cpp
+#include <windows.h>
 #include "DeusExePlugin.h"
 
-extern "C" \_\_declspec(dllexport)
-void DeusExePluginMain(unsigned int AbiVersion, const DeusExePluginContext\* Context)
+extern "C" __declspec(dllexport)
+void DeusExePluginMain(unsigned int AbiVersion, const DeusExePluginContext* Context)
 {
-    if (AbiVersion != DEUSEXE\_PLUGIN\_ABI\_VERSION)
-        return; //Built against a different launcher ABI
+    // Check the ABI before dereferencing Context: its layout may differ.
+    if (AbiVersion != DEUSEXE_PLUGIN_ABI_VERSION || Context == nullptr)
+        return;
 
-    if (Context->Event == DeusExePluginEvent\_ViewportCreated)
-        MessageBox((HWND)Context->Window, L"Hello", L"Plugin", MB\_OK);
+    switch (Context->Event)
+    {
+    case DeusExePluginEvent_PreAppInit:
+    {
+        const auto* Data = static_cast<const DeusExePluginPreAppInitEventData*>(Context->EventData);
+        if (Data != nullptr)
+        {
+            // Data->Malloc, Data->Log, Data->Error, Data->Warn and Data->File expose launcher-owned services.
+        }
+        break;
+    }
+
+    case DeusExePluginEvent_ViewportCreated:
+    {
+        const auto* Data = static_cast<const DeusExePluginViewportCreatedEventData*>(Context->EventData);
+        if (Data != nullptr)
+        {
+            if (Data->Window != nullptr)
+                MessageBoxW(static_cast<HWND>(Data->Window), L"Hello", L"Plugin", MB_OK);
+        }
+        break;
+    }
+    }
 }
 ```
 
 The entry point is called once per event, with a context holding the command line and, once they exist, the engine, the viewport and the game window. Anything not available yet for a given event is null, and everything in the context is owned by Deus Exe, so don't free it. A DLL that doesn't export `DeusExePluginMain` is still loaded, so it can do its work from `DllMain`, but it receives no events. Always check `AbiVersion` first: it's passed as an argument rather than in the context, so a plugin built for an older Deus Exe can bail out before touching a struct whose layout may have changed.
+
 
 ### Events
 
@@ -58,6 +82,7 @@ The entry point is called once per event, with a context holding the command lin
 * **`DeusExePluginEvent\_PreMainLoop`** — Just before the main game loop starts running.
 * **`DeusExePluginEvent\_Shutdown`** — Deus Exe is shutting down and the plugins are about to be unloaded. The last chance to clean up.
 
+
 ## Technical notes
 
 * Deus Exe runs with Data Execution Prevention (DEP) disabled, both in the executable's headers and at start-up. The game's 'Galaxy' audio subsystem executes code from data pages and crashes otherwise. This is logged to the game log.
@@ -68,6 +93,10 @@ The entry point is called once per event, with a context holding the command lin
 
 
 ## Changelog
+
+### Version 9.0.3.0 (December 3, 2026)
+
+* Changed the plugin API to be able to supply external funcs to plugins. Bumped ABI to version 2.
 
 ### Version 9.0.2.0 (November 21, 2026)
 
