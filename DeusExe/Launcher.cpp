@@ -47,7 +47,8 @@ INT WINAPI WinMain(HINSTANCE /*hInInstance*/, HINSTANCE /*hPrevInstance*/, LPSTR
 
     //Load plugins before appInit so they can hook the entire start-up; must outlive appInit and the launcher. PreAppInit/PostAppInit bracket appInit.
     CPluginManager Plugins(PROJECTNAME);
-    Plugins.Dispatch(DeusExePluginEvent_PreAppInit);
+    DeusExePluginPreAppInitEventData PreAppInitData = { &Malloc, &Log, &Error, &Warn, pFileManager.get() };
+    Plugins.Dispatch(DeusExePluginEvent_PreAppInit, &PreAppInitData);
 
     appInit(GPackage, GetCommandLine(), &Malloc, &Log, &Error, &Warn, pFileManager.get(), FConfigCacheDeusExe::Factory, 1);
 
@@ -177,9 +178,11 @@ CLauncher::CLauncher(CPluginManager& Plugins)
                 GError->Log(L"Engine initialization failed.");
             }
 
-            Plugins.Dispatch(DeusExePluginEvent_PreEngineInit, pEngine);
+            DeusExePluginPreEngineInitEventData PreEngineInitData = { pEngine };
+            Plugins.Dispatch(DeusExePluginEvent_PreEngineInit, &PreEngineInitData);
             pEngine->Init();
-            Plugins.Dispatch(DeusExePluginEvent_PostEngineInit, pEngine);
+            DeusExePluginPostEngineInitEventData PostEngineInitData = { pEngine };
+            Plugins.Dispatch(DeusExePluginEvent_PostEngineInit, &PostEngineInitData);
 
             GLogWindow->SetExec(pEngine); //If we directly set GExec, only our custom commands work
             GLogWindow->Log(NAME_Title, LocalizeGeneral("Run"));
@@ -197,7 +200,8 @@ CLauncher::CLauncher(CPluginManager& Plugins)
                 }
             }
 
-            Plugins.Dispatch(DeusExePluginEvent_ViewportCreated, pEngine, m_pViewPort, m_hWnd);
+            DeusExePluginViewportCreatedEventData ViewportCreatedData = { pEngine, m_pViewPort, m_hWnd };
+            Plugins.Dispatch(DeusExePluginEvent_ViewportCreated, &ViewportCreatedData);
 
             //Follow the launcher dialog onto whichever monitor it was closed on
             if (hMonitor != NULL && m_hWnd)
@@ -231,7 +235,8 @@ CLauncher::CLauncher(CPluginManager& Plugins)
             GIsRunning = 1;
             if (!GIsRequestingExit)
             {
-                Plugins.Dispatch(DeusExePluginEvent_PreMainLoop, pEngine, m_pViewPort, m_hWnd);
+                DeusExePluginPreMainLoopEventData PreMainLoopData = { pEngine, m_pViewPort, m_hWnd };
+                Plugins.Dispatch(DeusExePluginEvent_PreMainLoop, &PreMainLoopData);
                 MainLoop(pEngine);
             }
             GIsRunning = 0;

@@ -19,11 +19,37 @@ To write a plugin, build a DLL that exports a single, undecorated entry point:
         switch (Context->Event)
         {
         case DeusExePluginEvent_PreAppInit:      // Earliest point, before core init
+        {
+            const DeusExePluginPreAppInitEventData* Data =
+                static_cast<const DeusExePluginPreAppInitEventData*>(Context->EventData);
+            // Data->Malloc, Data->Log, Data->Error, Data->Warn and Data->File are available.
             break;
-        case DeusExePluginEvent_PostEngineInit:  // Context->Engine is now valid
+        }
+        case DeusExePluginEvent_PreEngineInit:  // Data->Engine is valid but not yet initialized.
+        {
+            const DeusExePluginPreEngineInitEventData* Data =
+                static_cast<const DeusExePluginPreEngineInitEventData*>(Context->EventData);
             break;
-        case DeusExePluginEvent_ViewportCreated: // Context->Viewport / Context->Window are valid
+        }
+        case DeusExePluginEvent_PostEngineInit:  // Data->Engine is initialized.
+        {
+            const DeusExePluginPostEngineInitEventData* Data =
+                static_cast<const DeusExePluginPostEngineInitEventData*>(Context->EventData);
             break;
+        }
+        case DeusExePluginEvent_ViewportCreated:  // Data->Engine, Data->Viewport and Data->Window are available when a viewport exists.
+        {
+            const DeusExePluginViewportCreatedEventData* Data =
+                static_cast<const DeusExePluginViewportCreatedEventData*>(Context->EventData);
+            break;
+        }
+        case DeusExePluginEvent_PreMainLoop:  // Data contains the current engine, viewport and window pointers.
+        {
+            const DeusExePluginPreMainLoopEventData* Data =
+                static_cast<const DeusExePluginPreMainLoopEventData*>(Context->EventData);
+            break;
+        }
+        // PostAppInit and Shutdown have no EventData payload.
         }
     }
 
@@ -45,7 +71,7 @@ extern "C" {
 #endif
 
 /** Bumped whenever the entry-point signature, DeusExePluginContext layout, or event semantics change. */
-#define DEUSEXE_PLUGIN_ABI_VERSION 1u
+#define DEUSEXE_PLUGIN_ABI_VERSION 2u
 
 /** Undecorated name of the entry point every plugin should export (see DeusExePluginMainFunc). */
 #define DEUSEXE_PLUGIN_ENTRYPOINT_NAME "DeusExePluginMain"
@@ -63,19 +89,61 @@ typedef enum DeusExePluginEvent
 } DeusExePluginEvent;
 
 /**
-Passed to the plugin entry point on every event. Fields that are not yet
-available for a given event are null, so always check the event (or the pointer)
-before using Engine/Viewport/Window. Every pointer is owned by the launcher and
-must not be freed by the plugin.
+Event-specific payload for DeusExePluginEvent_PreAppInit. These are the launcher's
+core startup objects passed to appInit(); their concrete types are FMallocWindows*,
+FOutputDeviceFileDeusExe*, FOutputDeviceErrorDeusExe*, FFeedbackContextDeusExe* and
+FFileManagerDeusExe*, respectively. The SDK uses void* to avoid depending on Unreal
+headers. They are owned by the launcher and must not be freed by the plugin.
+*/
+typedef struct DeusExePluginPreAppInitEventData
+{
+    void* Malloc;
+    void* Log;
+    void* Error;
+    void* Warn;
+    void* File;
+} DeusExePluginPreAppInitEventData;
+
+/** Event-specific payload for DeusExePluginEvent_PreEngineInit. */
+typedef struct DeusExePluginPreEngineInitEventData
+{
+    void* Engine; /**< Unreal UEngine*; constructed but not yet initialized. */
+} DeusExePluginPreEngineInitEventData;
+
+/** Event-specific payload for DeusExePluginEvent_PostEngineInit. */
+typedef struct DeusExePluginPostEngineInitEventData
+{
+    void* Engine; /**< Unreal UEngine*; initialized. */
+} DeusExePluginPostEngineInitEventData;
+
+/** Event-specific payload for DeusExePluginEvent_ViewportCreated. */
+typedef struct DeusExePluginViewportCreatedEventData
+{
+    void* Engine;   /**< Unreal UEngine*. */
+    void* Viewport; /**< Unreal UViewport*; may be null. */
+    void* Window;   /**< Game window HWND; may be null. */
+} DeusExePluginViewportCreatedEventData;
+
+/** Event-specific payload for DeusExePluginEvent_PreMainLoop. */
+typedef struct DeusExePluginPreMainLoopEventData
+{
+    void* Engine;   /**< Unreal UEngine*. */
+    void* Viewport; /**< Unreal UViewport*; may be null. */
+    void* Window;   /**< Game window HWND; may be null. */
+} DeusExePluginPreMainLoopEventData;
+
+/**
+Passed to the plugin entry point on every event. EventData points to the structure
+specified for that event in DeusExePluginEvent, or is null for events with no
+payload (currently PostAppInit and Shutdown). Payload structures are valid only
+for the duration of the callback; pointers stored inside them refer to launcher-
+owned objects and must not be freed by the plugin.
 */
 typedef struct DeusExePluginContext
 {
-    unsigned int   StructSize;   /**< sizeof(DeusExePluginContext); lets the ABI grow compatibly. */
-    unsigned int   Event;        /**< The DeusExePluginEvent being delivered. */
-    const wchar_t* CmdLine;      /**< The game's command line (never null). */
-    void*          Engine;       /**< Unreal UGameEngine* (UEngine*); null before DeusExePluginEvent_PreEngineInit. */
-    void*          Viewport;     /**< Unreal UViewport*; null before DeusExePluginEvent_ViewportCreated. */
-    void*          Window;       /**< Game window HWND; null before DeusExePluginEvent_ViewportCreated. */
+    unsigned int   Event;     /**< The DeusExePluginEvent being delivered. */
+    const wchar_t* CmdLine;   /**< The game's command line (never null). */
+    void*          EventData; /**< Pointer to the event-specific payload, or null. */
 } DeusExePluginContext;
 
 /**
@@ -87,7 +155,8 @@ DEUSEXE_PLUGIN_ENTRYPOINT_NAME with the default (__cdecl) convention:
 
 AbiVersion is the launcher's DEUSEXE_PLUGIN_ABI_VERSION, passed as an argument
 (not in the context) so a plugin can check it without dereferencing a struct
-whose layout it may not share.
+whose layout it may not share. Cast Context->EventData to the event-specific
+structure documented above after checking Context->Event.
 */
 typedef void (*DeusExePluginMainFunc)(unsigned int AbiVersion, const DeusExePluginContext* Context);
 

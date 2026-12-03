@@ -25,8 +25,8 @@ public:
     CPluginManager(const CPluginManager&) = delete;
     CPluginManager& operator=(const CPluginManager&) = delete;
 
-    /** Notifies every loaded plugin of an event, passing whatever context is available so far. */
-    void Dispatch(const DeusExePluginEvent Event, UEngine* const pEngine = nullptr, UViewport* const pViewport = nullptr, const HWND hWnd = nullptr) const;
+    /** Notifies every loaded plugin of an event, passing its event-specific payload (or null). */
+    void Dispatch(const DeusExePluginEvent Event, void* const pEventData = nullptr) const;
 
 private:
     struct SPlugin

@@ -134,7 +134,7 @@ CPluginManager::~CPluginManager()
     }
 }
 
-void CPluginManager::Dispatch(const DeusExePluginEvent Event, UEngine* const pEngine, UViewport* const pViewport, const HWND hWnd) const
+void CPluginManager::Dispatch(const DeusExePluginEvent Event, void* const pEventData) const
 {
     if (m_iPluginCount == 0)
     {
@@ -142,16 +142,13 @@ void CPluginManager::Dispatch(const DeusExePluginEvent Event, UEngine* const pEn
     }
 
     DeusExePluginContext Context;
-    Context.StructSize = sizeof(Context);
-    Context.Event      = static_cast<unsigned int>(Event);
-    Context.CmdLine    = appCmdLine();
+    Context.Event     = static_cast<unsigned int>(Event);
+    Context.CmdLine   = appCmdLine();
     if (!Context.CmdLine || Context.CmdLine[0] == 0)
     {
         Context.CmdLine = GetCommandLine(); //appCmdLine() isn't populated until appInit(); fall back before then
     }
-    Context.Engine     = pEngine;
-    Context.Viewport   = pViewport;
-    Context.Window     = hWnd;
+    Context.EventData = pEventData;
 
     //ABI version passed as an argument (not in the context) so a plugin can reject a mismatch before dereferencing the struct.
     for (size_t i = 0; i < m_iPluginCount; i++)
