@@ -74,13 +74,13 @@ The entry point is called once per event, with a context holding the command lin
 
 ### Events
 
-* **`DeusExePluginEvent\_PreAppInit`** — The plugins have just been loaded, before the game core is initialized. The earliest point, for low-level hooking; only the command line is available.
-* **`DeusExePluginEvent\_PostAppInit`** — The game core (configuration, logging) is up. The engine doesn't exist yet.
-* **`DeusExePluginEvent\_PreEngineInit`** — The game engine has been created but not yet initialized. `Engine` is valid.
-* **`DeusExePluginEvent\_PostEngineInit`** — The game engine has been initialized. `Engine` is valid.
-* **`DeusExePluginEvent\_ViewportCreated`** — The game viewport and window have been created. `Engine`, `Viewport` and `Window` are valid.
-* **`DeusExePluginEvent\_PreMainLoop`** — Just before the main game loop starts running.
-* **`DeusExePluginEvent\_Shutdown`** — Deus Exe is shutting down and the plugins are about to be unloaded. The last chance to clean up.
+* **`DeusExePluginEvent_PreAppInit`** — The plugins have just been loaded, before the game core is initialized. The earliest point, for low-level hooking; only the command line is available.
+* **`DeusExePluginEvent_PostAppInit`** — The game core (configuration, logging) is up. The engine doesn't exist yet.
+* **`DeusExePluginEvent_PreEngineInit`** — The game engine has been created but not yet initialized. `Engine` is valid.
+* **`DeusExePluginEvent_PostEngineInit`** — The game engine has been initialized. `Engine` is valid.
+* **`DeusExePluginEvent_ViewportCreated`** — The game viewport and window have been created. `Engine`, `Viewport` and `Window` are valid.
+* **`DeusExePluginEvent_PreMainLoop`** — Just before the main game loop starts running.
+* **`DeusExePluginEvent_Shutdown`** — Deus Exe is shutting down and the plugins are about to be unloaded. The last chance to clean up.
 
 
 ## Technical notes
