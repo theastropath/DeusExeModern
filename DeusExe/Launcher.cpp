@@ -47,10 +47,12 @@ INT WINAPI WinMain(HINSTANCE /*hInInstance*/, HINSTANCE /*hPrevInstance*/, LPSTR
 
     //Load plugins before appInit so they can hook the entire start-up; must outlive appInit and the launcher. PreAppInit/PostAppInit bracket appInit.
     CPluginManager Plugins(PROJECTNAME);
-    DeusExePluginPreAppInitEventData PreAppInitData = { &Malloc, &Log, &Error, &Warn, pFileManager.get() };
+    const auto ConfigFactory = FConfigCacheDeusExe::Factory;
+    constexpr UBOOL RequireConfig = 1;
+    DeusExePluginPreAppInitEventData PreAppInitData = { &Malloc, &Log, &Error, &Warn, pFileManager.get(), ConfigFactory, RequireConfig };
     Plugins.Dispatch(DeusExePluginEvent_PreAppInit, &PreAppInitData);
 
-    appInit(GPackage, GetCommandLine(), &Malloc, &Log, &Error, &Warn, pFileManager.get(), FConfigCacheDeusExe::Factory, 1);
+    appInit(GPackage, GetCommandLine(), &Malloc, &Log, &Error, &Warn, pFileManager.get(), ConfigFactory, RequireConfig);
 
     UBOOL bVerboseLogging = FALSE; //Only readable now: the log device is already running, so its first lines are always stock
     GConfig->GetBool(PROJECTNAME, L"VerboseLogging", bVerboseLogging);
@@ -171,6 +173,9 @@ CLauncher::CLauncher(CPluginManager& Plugins)
         {
             UClass* const pEngineClass = LoadClass<UGameEngine>(nullptr, L"ini:Engine.Engine.GameEngine", nullptr, LOAD_NoFail, nullptr);
             assert(pEngineClass);
+            DeusExePluginPreEngineInitEventData PreEngineInitData = { pEngineClass };
+            Plugins.Dispatch(DeusExePluginEvent_PreEngineInit, &PreEngineInitData);
+
             UEngine* const pEngine = ConstructObject<UEngine>(pEngineClass);
             assert(pEngine);
             if (!pEngine)
@@ -178,8 +183,6 @@ CLauncher::CLauncher(CPluginManager& Plugins)
                 GError->Log(L"Engine initialization failed.");
             }
 
-            DeusExePluginPreEngineInitEventData PreEngineInitData = { pEngine };
-            Plugins.Dispatch(DeusExePluginEvent_PreEngineInit, &PreEngineInitData);
             pEngine->Init();
             DeusExePluginPostEngineInitEventData PostEngineInitData = { pEngine };
             Plugins.Dispatch(DeusExePluginEvent_PostEngineInit, &PostEngineInitData);

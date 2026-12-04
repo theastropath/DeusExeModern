@@ -22,7 +22,9 @@ To write a plugin, build a DLL that exports a single, undecorated entry point:
         {
             const DeusExePluginPreAppInitEventData* Data =
                 static_cast<const DeusExePluginPreAppInitEventData*>(Context->EventData);
-            // Data->Malloc, Data->Log, Data->Error, Data->Warn and Data->File are available.
+                // Data->Malloc, Data->Log, Data->Error, Data->Warn, Data->File,
+                // Data->ConfigFactory and Data->RequireConfig are available.
+
             break;
         }
         case DeusExePluginEvent_PreEngineInit:  // Data->Engine is valid but not yet initialized.
@@ -67,7 +69,13 @@ receives no events.
 */
 
 #ifdef __cplusplus
+class FConfigCache; // Forward declaration; keeps the SDK independent of Unreal headers.
+/** appInit()'s config factory callback. FConfigCache remains opaque to the SDK. */
+typedef FConfigCache* (__cdecl* FConfigFactory)(void);
 extern "C" {
+#else
+/** appInit()'s config factory callback, with its return value opaque to C plugins. */
+typedef void* (*FConfigFactory)(void);
 #endif
 
 /** Bumped whenever the entry-point signature, DeusExePluginContext layout, or event semantics change. */
@@ -93,7 +101,8 @@ Event-specific payload for DeusExePluginEvent_PreAppInit. These are the launcher
 core startup objects passed to appInit(); their concrete types are FMallocWindows*,
 FOutputDeviceFileDeusExe*, FOutputDeviceErrorDeusExe*, FFeedbackContextDeusExe* and
 FFileManagerDeusExe*, respectively. The SDK uses void* to avoid depending on Unreal
-headers. They are owned by the launcher and must not be freed by the plugin.
+headers. ConfigFactory and RequireConfig are the exact arguments the launcher passes to appInit().
+They are owned by the launcher and must not be freed by the plugin.
 */
 typedef struct DeusExePluginPreAppInitEventData
 {
@@ -102,12 +111,14 @@ typedef struct DeusExePluginPreAppInitEventData
     void* Error;
     void* Warn;
     void* File;
+    FConfigFactory  ConfigFactory;
+    int RequireConfig;
 } DeusExePluginPreAppInitEventData;
 
 /** Event-specific payload for DeusExePluginEvent_PreEngineInit. */
 typedef struct DeusExePluginPreEngineInitEventData
 {
-    void* Engine; /**< Unreal UEngine*; constructed but not yet initialized. */
+    void* EngineClass; /**< Unreal UEngineClass*; constructed but not yet initialized. */
 } DeusExePluginPreEngineInitEventData;
 
 /** Event-specific payload for DeusExePluginEvent_PostEngineInit. */
@@ -144,6 +155,8 @@ typedef struct DeusExePluginContext
     unsigned int   Event;     /**< The DeusExePluginEvent being delivered. */
     const wchar_t* CmdLine;   /**< The game's command line (never null). */
     void*          EventData; /**< Pointer to the event-specific payload, or null. */
+    const wchar_t* const* const PluginList; /**< Immutable pointer to loaded DLL file names, in load order. */
+    unsigned int          PluginCount; /**< Number of entries in PluginList. */
 } DeusExePluginContext;
 
 /**
