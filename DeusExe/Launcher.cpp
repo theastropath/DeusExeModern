@@ -47,9 +47,19 @@ INT WINAPI WinMain(HINSTANCE /*hInInstance*/, HINSTANCE /*hPrevInstance*/, LPSTR
 
     //Load plugins before appInit so they can hook the entire start-up; must outlive appInit and the launcher. PreAppInit/PostAppInit bracket appInit.
     CPluginManager Plugins(PROJECTNAME);
-    Plugins.Dispatch(DeusExePluginEvent_PreAppInit);
+    const auto ConfigFactory = FConfigCacheDeusExe::Factory;
+    constexpr UBOOL RequireConfig = 1;
+    DeusExePluginPreAppInitEventData PreAppInitData = { &Malloc, &Log, &Error, &Warn, pFileManager.get(), ConfigFactory, RequireConfig };
+    Plugins.Dispatch(DeusExePluginEvent_PreAppInit, &PreAppInitData);
 
-    appInit(GPackage, GetCommandLine(), &Malloc, &Log, &Error, &Warn, pFileManager.get(), FConfigCacheDeusExe::Factory, 1);
+    appInit(GPackage, GetCommandLine(),
+                static_cast<FMalloc*>(PreAppInitData.Malloc),
+                static_cast<FOutputDevice*>(PreAppInitData.Log),
+                static_cast<FOutputDeviceError*>(PreAppInitData.Error),
+                static_cast<FFeedbackContext*>(PreAppInitData.Warn),
+                pFileManager.get(),
+                PreAppInitData.ConfigFactory,
+                PreAppInitData.RequireConfig);
 
     UBOOL bVerboseLogging = FALSE; //Only readable now: the log device is already running, so its first lines are always stock
     GConfig->GetBool(PROJECTNAME, L"VerboseLogging", bVerboseLogging);
@@ -170,16 +180,19 @@ CLauncher::CLauncher(CPluginManager& Plugins)
         {
             UClass* const pEngineClass = LoadClass<UGameEngine>(nullptr, L"ini:Engine.Engine.GameEngine", nullptr, LOAD_NoFail, nullptr);
             assert(pEngineClass);
-            UEngine* const pEngine = ConstructObject<UEngine>(pEngineClass);
+            DeusExePluginPreEngineInitEventData PreEngineInitData = { pEngineClass };
+            Plugins.Dispatch(DeusExePluginEvent_PreEngineInit, &PreEngineInitData);
+
+            UEngine* const pEngine = ConstructObject<UEngine>(static_cast<UClass*>(PreEngineInitData.EngineClass));
             assert(pEngine);
             if (!pEngine)
             {
                 GError->Log(L"Engine initialization failed.");
             }
 
-            Plugins.Dispatch(DeusExePluginEvent_PreEngineInit, pEngine);
             pEngine->Init();
-            Plugins.Dispatch(DeusExePluginEvent_PostEngineInit, pEngine);
+            DeusExePluginPostEngineInitEventData PostEngineInitData = { pEngine };
+            Plugins.Dispatch(DeusExePluginEvent_PostEngineInit, &PostEngineInitData);
 
             GLogWindow->SetExec(pEngine); //If we directly set GExec, only our custom commands work
             GLogWindow->Log(NAME_Title, LocalizeGeneral("Run"));
@@ -197,12 +210,13 @@ CLauncher::CLauncher(CPluginManager& Plugins)
                 }
             }
 
-            Plugins.Dispatch(DeusExePluginEvent_ViewportCreated, pEngine, m_pViewPort, m_hWnd);
+            DeusExePluginViewportCreatedEventData ViewportCreatedData = { pEngine, m_pViewPort, m_hWnd };
+            Plugins.Dispatch(DeusExePluginEvent_ViewportCreated, &ViewportCreatedData);
 
             //Follow the launcher dialog onto whichever monitor it was closed on
-            if (hMonitor != NULL && m_hWnd)
+            if (hMonitor != NULL && ViewportCreatedData.Window)
             {
-                Misc::CenterWindowOnMonitor(m_hWnd, hMonitor);
+                Misc::CenterWindowOnMonitor(static_cast<HWND>(ViewportCreatedData.Window), hMonitor);
             }
 
             if (m_bBorderlessFullscreenWindow)
@@ -210,9 +224,9 @@ CLauncher::CLauncher(CPluginManager& Plugins)
                 ToggleBorderlessWindowedFullscreen();
             }
 
-            if (m_bRawInput && m_hWnd)
+            if (m_bRawInput && ViewportCreatedData.Window)
             {
-                if (!RegisterRawInput(m_hWnd))
+                if (!RegisterRawInput(static_cast<HWND>(ViewportCreatedData.Window)))
                 {
                     GError->Log(L"Raw input: Failed to register device.");
                 }
@@ -221,9 +235,13 @@ CLauncher::CLauncher(CPluginManager& Plugins)
             AttachViewportSubclass(); //Deferred while Direct3D owns the window procedure; the main loop keeps retrying
 
             //Seed from the viewport size, which is what the main loop tracks; the client rect can differ in borderless mode
-            if (GIsClient && m_bAutoFov && m_pViewPort && m_pViewPort->SizeX > 0 && m_pViewPort->SizeY > 0)
+            const auto pViewport = static_cast<decltype(m_pViewPort)>(ViewportCreatedData.Viewport);
+
+            if (GIsClient && m_bAutoFov && pViewport && pViewport->SizeX > 0 && pViewport->SizeY > 0)
             {
-                ApplyAutoFOV(static_cast<size_t>(m_pViewPort->SizeX), static_cast<size_t>(m_pViewPort->SizeY));
+                const size_t iSizeX = static_cast<size_t>(pViewport->SizeX);
+                const size_t iSizeY = static_cast<size_t>(pViewport->SizeY);
+                ApplyAutoFOV(iSizeX, iSizeY);
             }
 
             CNativeHooks NativeHooks(PROJECTNAME);
@@ -231,8 +249,9 @@ CLauncher::CLauncher(CPluginManager& Plugins)
             GIsRunning = 1;
             if (!GIsRequestingExit)
             {
-                Plugins.Dispatch(DeusExePluginEvent_PreMainLoop, pEngine, m_pViewPort, m_hWnd);
-                MainLoop(pEngine);
+                DeusExePluginPreMainLoopEventData PreMainLoopData = { pEngine, m_pViewPort, m_hWnd };
+                Plugins.Dispatch(DeusExePluginEvent_PreMainLoop, &PreMainLoopData);
+                MainLoop(static_cast<UEngine*>(PreMainLoopData.Engine));
             }
             GIsRunning = 0;
 

@@ -39,9 +39,18 @@ CPluginManager::CPluginManager(const wchar_t* const pszBaseIniSection)
         return;
     }
 
-    //Its own PluginList.ini next to the executable, so the game's DeusEx.ini (redirected to Documents) is left untouched.
+    //Use a game-specific list next to the executable, so the game's DeusEx.ini (redirected to Documents) is left untouched.
+    const wchar_t* const pszGameName = Misc::GetGameName();
+
+    wchar_t szIniName[MAX_PATH];
+    if (swprintf_s(szIniName, L"%sPluginList.ini", pszGameName) < 0)
+    {
+        PluginLog(L"Plugin: ini filename too long; none loaded.");
+        return;
+    }
+
     wchar_t szIniPath[MAX_PATH];
-    if (!PathCombine(szIniPath, szSystemDir, L"PluginList.ini"))
+    if (!PathCombine(szIniPath, szSystemDir, szIniName))
     {
         PluginLog(L"Plugin: no ini path; none loaded.");
         return;
@@ -120,8 +129,11 @@ CPluginManager::CPluginManager(const wchar_t* const pszBaseIniSection)
             PluginLog(L"Plugin: loaded '%s' (no '%S' entry; no events).", szFullPath, DEUSEXE_PLUGIN_ENTRYPOINT_NAME);
         }
 
-        m_Plugins[m_iPluginCount].hModule = hModule;
-        m_Plugins[m_iPluginCount].pfnMain = pfnMain;
+        const size_t iPlugin = m_iPluginCount;
+        m_Plugins[iPlugin].hModule = hModule;
+        m_Plugins[iPlugin].pfnMain = pfnMain;
+        wcsncpy_s(m_szPluginNames[iPlugin], pszValue, _TRUNCATE);
+        m_PluginList[iPlugin] = m_szPluginNames[iPlugin];
         m_iPluginCount++;
     }
 }
@@ -134,24 +146,27 @@ CPluginManager::~CPluginManager()
     }
 }
 
-void CPluginManager::Dispatch(const DeusExePluginEvent Event, UEngine* const pEngine, UViewport* const pViewport, const HWND hWnd) const
+void CPluginManager::Dispatch(const DeusExePluginEvent Event, void* const pEventData) const
 {
     if (m_iPluginCount == 0)
     {
         return;
     }
 
-    DeusExePluginContext Context;
-    Context.StructSize = sizeof(Context);
-    Context.Event      = static_cast<unsigned int>(Event);
-    Context.CmdLine    = appCmdLine();
-    if (!Context.CmdLine || Context.CmdLine[0] == 0)
+    const wchar_t* pszCmdLine = appCmdLine();
+    if (!pszCmdLine || pszCmdLine[0] == 0)
+     {
+        pszCmdLine = GetCommandLine(); //appCmdLine() isn't populated until appInit(); fall back before then
+     }
+
+    const DeusExePluginContext Context =
     {
-        Context.CmdLine = GetCommandLine(); //appCmdLine() isn't populated until appInit(); fall back before then
-    }
-    Context.Engine     = pEngine;
-    Context.Viewport   = pViewport;
-    Context.Window     = hWnd;
+        static_cast<unsigned int>(Event),
+        pszCmdLine,
+        pEventData,
+        m_PluginList,
+        static_cast<unsigned int>(m_iPluginCount)
+    };
 
     //ABI version passed as an argument (not in the context) so a plugin can reject a mismatch before dereferencing the struct.
     for (size_t i = 0; i < m_iPluginCount; i++)

@@ -1,4 +1,4 @@
-﻿<!doctype html>
+<!doctype html>
 <html lang="en">
 	<head>
 		<meta charset="utf-8">
@@ -39,7 +39,7 @@
 
 		<h4>Enabling plugins</h4>
 		<p>
-		List the plugins in 'PluginList.ini', in the same 'System' directory as the executable, with one <code>Plugin</code> line per DLL. Deus Exe uses its own file for this, so the game's ini (which is redirected to 'Documents') is left untouched.
+		List the plugins in <code>PluginList.ini</code>, in the same <code>System</code> directory as the executable, with one <code>Plugin</code> line per DLL. Deus Exe uses its own file for this, so the game's ini (which is redirected to <code>Documents</code>) is left untouched.
 		</p>
 		<pre>
 [DeusExe.Plugins]
@@ -47,53 +47,86 @@ Plugin=MyDebugPlugin.dll
 Plugin=C:\Tools\AnotherPlugin.dll
 		</pre>
 		<p>
-		Relative paths are resolved against the 'System' directory, absolute paths are used as-is, and the plugins are called in the order they're listed. A plugin's own dependencies are looked up in its folder. Loading is logged to the game log, including the reason a DLL was skipped; at most 32 plugins are loaded. Remove or comment out the line to disable a plugin.
+		Relative paths are resolved against the <code>System</code> directory, absolute paths are used as-is, and the plugins are called in the order they're listed. A plugin's own dependencies are looked up in its folder. Loading is logged to the game log, including the reason a DLL was skipped; at most 32 plugins are loaded. Remove or comment out the line to disable a plugin.
 		</p>
 
 		<h4>Writing a plugin</h4>
 		<p>
-		Build a DLL that includes 'DeusExePlugin.h' (in the DeusExe source) and exports a single, undecorated entry point:
+		Build a DLL against the current <code>DeusExePlugin.h</code> (in the DeusExe source) and export the undecorated <code>DeusExePluginMain</code> entry point. The current plugin ABI is version 2:
 		</p>
 		<pre>
+#include &lt;windows.h&gt;
 #include "DeusExePlugin.h"
 
 extern "C" __declspec(dllexport)
 void DeusExePluginMain(unsigned int AbiVersion, const DeusExePluginContext* Context)
 {
-    if (AbiVersion != DEUSEXE_PLUGIN_ABI_VERSION)
-        return; //Built against a different launcher ABI
+    // Check the ABI before dereferencing Context: its layout may differ.
+    if (AbiVersion != DEUSEXE_PLUGIN_ABI_VERSION || Context == nullptr)
+        return;
 
-    if (Context-&gt;Event == DeusExePluginEvent_ViewportCreated)
-        MessageBox((HWND)Context-&gt;Window, L"Hello", L"Plugin", MB_OK);
+    switch (Context-&gt;Event)
+    {
+    case DeusExePluginEvent_PreAppInit:
+    {
+        const auto* Data = static_cast&lt;const DeusExePluginPreAppInitEventData*&gt;(Context-&gt;EventData);
+        if (Data != nullptr)
+        {
+            // Data-&gt;Malloc, Data-&gt;Log, Data-&gt;Error, Data-&gt;Warn and Data-&gt;File expose launcher-owned services.
+        }
+        break;
+    }
+
+    case DeusExePluginEvent_ViewportCreated:
+    {
+        const auto* Data = static_cast&lt;const DeusExePluginViewportCreatedEventData*&gt;(Context-&gt;EventData);
+        if (Data != nullptr)
+        {
+            if (Data-&gt;Window != nullptr)
+                MessageBoxW(static_cast&lt;HWND&gt;(Data-&gt;Window), L"Hello", L"Plugin", MB_OK);
+        }
+        break;
+    }
+    }
 }</pre>
 		<p>
-		The entry point is called once per event, with a context holding the command line and, once they exist, the engine, the viewport and the game window. Anything not available yet for a given event is null, and everything in the context is owned by Deus Exe, so don't free it. A DLL that doesn't export <code>DeusExePluginMain</code> is still loaded, so it can do its work from <code>DllMain</code>, but it receives no events. Always check <code>AbiVersion</code> first: it's passed as an argument rather than in the context, so a plugin built for an older Deus Exe can bail out before touching a struct whose layout may have changed.
+		The entry point is called once per event, in plugin-list order. <code>DeusExePluginContext</code> contains only <code>Event</code>, <code>CmdLine</code> and <code>EventData</code>; the command line is always available. There are no direct <code>Engine</code>, <code>Viewport</code> or <code>Window</code> members: check <code>Event</code>, then cast <code>EventData</code> to the payload structure documented below. <code>EventData</code> is null for <code>PostAppInit</code> and <code>Shutdown</code>.
+		</p>
+		<p>
+		The context and its event payload are temporary and valid only for the duration of the callback; do not retain pointers to either structure. Pointers inside a payload refer to objects owned by Deus Exe and must not be freed by the plugin. In particular, the <code>PreAppInit</code> fields expose the launcher's allocator, output devices and file manager as opaque service pointers. They are not automatically used for plugin allocations or I/O: a plugin must explicitly use a service when needed.
+		</p>
+		<p>
+		A DLL that doesn't export <code>DeusExePluginMain</code> is still loaded, so it can do its work from <code>DllMain</code>, but it receives no events. Always check <code>AbiVersion</code> before accessing <code>Context</code>, so a plugin built for a different ABI can reject the call before interpreting a context with a different layout. Plugins built for ABI version 1 must be rebuilt against the version 2 header.
 		</p>
 
 		<h4>Events</h4>
 		<dl>
 			<dt>DeusExePluginEvent_PreAppInit</dt>
-			<dd>The plugins have just been loaded, before the game core is initialized. The earliest point, for low-level hooking; only the command line is available.</dd>
+			<dd>Called after the plugin DLLs are loaded and before <code>appInit()</code>. <code>EventData</code> points to <code>DeusExePluginPreAppInitEventData</code>, containing <code>Malloc</code>, <code>Log</code>, <code>Error</code>, <code>Warn</code> and <code>File</code>. These are pointers to the launcher objects passed to <code>appInit()</code>: <code>Malloc</code> refers to <code>FMallocWindows*</code>, <code>Log</code> to <code>FOutputDeviceFileDeusExe*</code>, <code>Error</code> to <code>FOutputDeviceErrorDeusExe*</code>, <code>Warn</code> to <code>FFeedbackContextDeusExe*</code> and <code>File</code> to <code>FFileManagerDeusExe*</code>. The SDK stores them as opaque <code>void*</code> pointers so plugins do not need Unreal headers just to include the SDK.</dd>
 			<dt>DeusExePluginEvent_PostAppInit</dt>
-			<dd>The game core (configuration, logging) is up. The engine doesn't exist yet.</dd>
+			<dd>Called immediately after <code>appInit()</code>. The game core, configuration and logging are initialized, but the engine has not yet been created. <code>EventData</code> is null.</dd>
 			<dt>DeusExePluginEvent_PreEngineInit</dt>
-			<dd>The game engine has been created but not yet initialized. <code>Engine</code> is valid.</dd>
+			<dd>Called after the engine object has been constructed but before its <code>Init()</code> call. <code>EventData</code> points to <code>DeusExePluginPreEngineInitEventData</code>, whose <code>Engine</code> field is a <code>void*</code> containing the <code>UEngine*</code>.</dd>
 			<dt>DeusExePluginEvent_PostEngineInit</dt>
-			<dd>The game engine has been initialized. <code>Engine</code> is valid.</dd>
+			<dd>Called immediately after the engine's <code>Init()</code> call. <code>EventData</code> points to <code>DeusExePluginPostEngineInitEventData</code>, whose <code>Engine</code> field is a <code>void*</code> containing the initialized <code>UEngine*</code>.</dd>
 			<dt>DeusExePluginEvent_ViewportCreated</dt>
-			<dd>The game viewport and window have been created. <code>Engine</code>, <code>Viewport</code> and <code>Window</code> are valid.</dd>
+			<dd>Called after the launcher checks for the game viewport and window. <code>EventData</code> points to <code>DeusExePluginViewportCreatedEventData</code>, containing <code>Engine</code> (a <code>void*</code> carrying <code>UEngine*</code>), <code>Viewport</code> (a <code>void*</code> carrying <code>UViewport*</code>) and <code>Window</code> (a <code>void*</code> carrying the <code>HWND</code>). <code>Viewport</code> and <code>Window</code> may be null, for example when running a dedicated server or when no viewport window is available.</dd>
 			<dt>DeusExePluginEvent_PreMainLoop</dt>
-			<dd>Just before the main game loop starts running.</dd>
+			<dd>Called just before the main game loop starts. <code>EventData</code> points to <code>DeusExePluginPreMainLoopEventData</code>, containing <code>Engine</code>, <code>Viewport</code> and <code>Window</code> as opaque <code>void*</code> fields carrying the corresponding Unreal engine, viewport and window values. The viewport and window may be null.</dd>
 			<dt>DeusExePluginEvent_Shutdown</dt>
-			<dd>Deus Exe is shutting down and the plugins are about to be unloaded. The last chance to clean up.</dd>
+			<dd>Called while the plugin DLLs are still loaded, before <code>appPreExit()</code> and <code>appExit()</code>. Use this event for plugin cleanup. <code>EventData</code> is null.</dd>
 		</dl>
 
-		<h3>Technical notes</h3>
+				<h3>Technical notes</h3>
 		<ul>
 			<li>Deus Exe runs with Data Execution Prevention (DEP) disabled, both in the executable's headers and at start-up. The game's 'Galaxy' audio subsystem executes code from data pages and crashes otherwise. This is logged to the game log.</li>
 		</ul>
 
 		<h3>Changelog</h3>
+		<h4>Version 9.0.3.0 (December 3, 2026)</h4>
+		<ul>
+			<li>Changed the plugin API to be able to supply external funcs to plugins. Bumped ABI to version 2.</li>
+		</ul>
 		<h4>Version 9.0.2.0 (November 21, 2026)</h4>
 		<ul>
 			<li>The frame limiter in Deus Exe will be disabled if the renderer is also using a frame limiter (Using a "FrameRateLimit" or "FPSLimit" config option) so that the frame rate won't try to be limited twice.</li>
