@@ -52,7 +52,14 @@ INT WINAPI WinMain(HINSTANCE /*hInInstance*/, HINSTANCE /*hPrevInstance*/, LPSTR
     DeusExePluginPreAppInitEventData PreAppInitData = { &Malloc, &Log, &Error, &Warn, pFileManager.get(), ConfigFactory, RequireConfig };
     Plugins.Dispatch(DeusExePluginEvent_PreAppInit, &PreAppInitData);
 
-    appInit(GPackage, GetCommandLine(), PreAppInitData.Malloc, PreAppInitData.Log, PreAppInitData.Error, PreAppInitData.Warn, pFileManager.get(), PreAppInitData.ConfigFactory, PreAppInitData.RequireConfig);
+    appInit(GPackage, GetCommandLine(),
+                static_cast<FMalloc*>(PreAppInitData.Malloc),
+                PreAppInitData.Log,
+                PreAppInitData.Error,
+                PreAppInitData.Warn,
+                pFileManager.get(),
+                PreAppInitData.ConfigFactory,
+                PreAppInitData.RequireConfig);
 
     UBOOL bVerboseLogging = FALSE; //Only readable now: the log device is already running, so its first lines are always stock
     GConfig->GetBool(PROJECTNAME, L"VerboseLogging", bVerboseLogging);
@@ -176,7 +183,7 @@ CLauncher::CLauncher(CPluginManager& Plugins)
             DeusExePluginPreEngineInitEventData PreEngineInitData = { pEngineClass };
             Plugins.Dispatch(DeusExePluginEvent_PreEngineInit, &PreEngineInitData);
 
-            UEngine* const pEngine = ConstructObject<UEngine>(PreEngineInitData.EngineClass);
+            UEngine* const pEngine = ConstructObject<UEngine>(static_cast<UClass*>(PreEngineInitData.EngineClass));
             assert(pEngine);
             if (!pEngine)
             {
@@ -209,7 +216,7 @@ CLauncher::CLauncher(CPluginManager& Plugins)
             //Follow the launcher dialog onto whichever monitor it was closed on
             if (hMonitor != NULL && ViewportCreatedData.Window)
             {
-                Misc::CenterWindowOnMonitor(ViewportCreatedData.Window, hMonitor);
+                Misc::CenterWindowOnMonitor(static_cast<HWND>(ViewportCreatedData.Window), hMonitor);
             }
 
             if (m_bBorderlessFullscreenWindow)
@@ -219,7 +226,7 @@ CLauncher::CLauncher(CPluginManager& Plugins)
 
             if (m_bRawInput && ViewportCreatedData.Window)
             {
-                if (!RegisterRawInput(ViewportCreatedData.Window))
+                if (!RegisterRawInput(static_cast<HWND>(ViewportCreatedData.Window)))
                 {
                     GError->Log(L"Raw input: Failed to register device.");
                 }
@@ -240,7 +247,7 @@ CLauncher::CLauncher(CPluginManager& Plugins)
             {
                 DeusExePluginPreMainLoopEventData PreMainLoopData = { pEngine, m_pViewPort, m_hWnd };
                 Plugins.Dispatch(DeusExePluginEvent_PreMainLoop, &PreMainLoopData);
-                MainLoop(PreMainLoopData.Engine);
+                MainLoop(static_cast<UEngine*>(PreMainLoopData.Engine));
             }
             GIsRunning = 0;
 
