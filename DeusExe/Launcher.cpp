@@ -54,9 +54,9 @@ INT WINAPI WinMain(HINSTANCE /*hInInstance*/, HINSTANCE /*hPrevInstance*/, LPSTR
 
     appInit(GPackage, GetCommandLine(),
                 static_cast<FMalloc*>(PreAppInitData.Malloc),
-                PreAppInitData.Log,
-                PreAppInitData.Error,
-                PreAppInitData.Warn,
+                static_cast<FOutputDevice*>(PreAppInitData.Log),
+                static_cast<FOutputDeviceError*>(PreAppInitData.Error),
+                static_cast<FFeedbackContext*>(PreAppInitData.Warn),
                 pFileManager.get(),
                 PreAppInitData.ConfigFactory,
                 PreAppInitData.RequireConfig);
