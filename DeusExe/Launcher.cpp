@@ -235,9 +235,13 @@ CLauncher::CLauncher(CPluginManager& Plugins)
             AttachViewportSubclass(); //Deferred while Direct3D owns the window procedure; the main loop keeps retrying
 
             //Seed from the viewport size, which is what the main loop tracks; the client rect can differ in borderless mode
-            if (GIsClient && m_bAutoFov && ViewportCreatedData.Viewport && ViewportCreatedData.Viewport->SizeX > 0 && ViewportCreatedData.Viewport->SizeY > 0)
+            const auto pViewport = static_cast<decltype(m_pViewPort)>(ViewportCreatedData.Viewport);
+
+            if (GIsClient && m_bAutoFov && pViewport && pViewport->SizeX > 0 && pViewport->SizeY > 0)
             {
-                ApplyAutoFOV(static_cast<size_t>(ViewportCreatedData.Viewport->SizeX), static_cast<size_t>(ViewportCreatedData.Viewport->SizeY));
+                const size_t iSizeX = static_cast<size_t>(pViewport->SizeX);
+                const size_t iSizeY = static_cast<size_t>(pViewport->SizeY);
+                ApplyAutoFOV(iSizeX, iSizeY);
             }
 
             CNativeHooks NativeHooks(PROJECTNAME);
