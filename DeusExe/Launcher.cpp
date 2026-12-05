@@ -19,12 +19,15 @@
 
 extern "C" {wchar_t GPackage[64] = L"Launch"; } //Will be set to exe name later
 
+#pragma warning(push)
+#pragma warning(disable : 4073)
 #pragma init_seg(lib)
 namespace
 {
     //Must outlive engine globals that can retain hooks into plugin code.
     CPluginManager Plugins;
 }
+#pragma warning(pop)
 
 INT WINAPI WinMain(HINSTANCE /*hInInstance*/, HINSTANCE /*hPrevInstance*/, LPSTR /*lpCmdLine*/, INT /*nCmdShow*/)
 {
