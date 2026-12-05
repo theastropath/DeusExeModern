@@ -26,9 +26,14 @@ namespace
     }
 }
 
-CPluginManager::CPluginManager(const wchar_t* const pszBaseIniSection)
+void CPluginManager::Load(const wchar_t* const pszBaseIniSection)
 {
     assert(pszBaseIniSection);
+    if (m_bInitialized)
+    {
+        return;
+    }
+    m_bInitialized = true;
 
     //Runs before appInit(), so the engine's config/file manager don't exist yet: read the plugin list with the
     //Win32 ini API, relative to the executable's (System) directory.

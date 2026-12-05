@@ -19,6 +19,13 @@
 
 extern "C" {wchar_t GPackage[64] = L"Launch"; } //Will be set to exe name later
 
+#pragma init_seg(lib)
+namespace
+{
+    //Must outlive engine globals that can retain hooks into plugin code.
+    CPluginManager Plugins;
+}
+
 INT WINAPI WinMain(HINSTANCE /*hInInstance*/, HINSTANCE /*hPrevInstance*/, LPSTR /*lpCmdLine*/, INT /*nCmdShow*/)
 {
     //Set up the crash handler first, so faults during start-up (including plugin loading) are reported with context.
@@ -45,8 +52,8 @@ INT WINAPI WinMain(HINSTANCE /*hInInstance*/, HINSTANCE /*hPrevInstance*/, LPSTR
     wchar_t szDataDir[MAX_PATH];
     std::unique_ptr<FFileManagerDeusExe> pFileManager(Misc::GetDataDir(szDataDir) ? new FFileManagerDeusExeDataDir(szDataDir) : new FFileManagerDeusExe);
 
-    //Load plugins before appInit so they can hook the entire start-up; must outlive appInit and the launcher. PreAppInit/PostAppInit bracket appInit.
-    CPluginManager Plugins(PROJECTNAME);
+    //Load after crash-handler setup, while the manager itself remains alive through global teardown.
+    Plugins.Load(PROJECTNAME);
     const auto ConfigFactory = FConfigCacheDeusExe::Factory;
     constexpr UBOOL RequireConfig = 1;
     DeusExePluginPreAppInitEventData PreAppInitData = { &Malloc, &Log, &Error, &Warn, pFileManager.get(), ConfigFactory, RequireConfig };
@@ -91,7 +98,7 @@ INT WINAPI WinMain(HINSTANCE /*hInInstance*/, HINSTANCE /*hPrevInstance*/, LPSTR
         CLauncher Launcher(Plugins);
     }
 
-    Plugins.Dispatch(DeusExePluginEvent_Shutdown); //While the DLLs are still loaded; the manager frees them when it goes out of scope
+    Plugins.Dispatch(DeusExePluginEvent_Shutdown); //While the DLLs are still loaded; the global manager unloads them during process teardown
 
     if (!GIsCriticalError)
     {
