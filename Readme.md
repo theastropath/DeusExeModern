@@ -4,7 +4,7 @@ See also: [http://kentie.net/article/dxguide](http://kentie.net/article/dxguide)
 
 ## Installation
 
-Place the contents of the DeusExe zip file in your Deus Ex 'System' directory. Examples of this are `C:\\Deus Ex\\System` and `D:\\Steam\\steamapps\\common\\Deus Ex\\System`.
+Place the contents of the DeusExe zip file in your Deus Ex 'System' directory. Examples of this are `C:\Deus Ex\System` and `D:\Steam\steamapps\common\Deus Ex\System`.
 
 ## New command-line options
 
