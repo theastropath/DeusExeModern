@@ -19,19 +19,6 @@
 
 extern "C" {wchar_t GPackage[64] = L"Launch"; } //Will be set to exe name later
 
-//Place the manager in the library initialization segment so it is constructed before ordinary
-//engine globals and destroyed after them. C4073 is expected for this deliberate use of init_seg(lib).
-#pragma warning(push)
-#pragma warning(disable : 4073)
-#pragma init_seg(lib)
-#pragma init_seg(user)
-namespace
-{
-    //Must outlive engine globals that can retain hooks into plugin code.
-    CPluginManager GPluginManager;
-}
-#pragma warning(pop)
-
 INT WINAPI WinMain(HINSTANCE /*hInInstance*/, HINSTANCE /*hPrevInstance*/, LPSTR /*lpCmdLine*/, INT /*nCmdShow*/)
 {
     //Set up the crash handler first, so faults during start-up (including plugin loading) are reported with context.
@@ -58,12 +45,12 @@ INT WINAPI WinMain(HINSTANCE /*hInInstance*/, HINSTANCE /*hPrevInstance*/, LPSTR
     wchar_t szDataDir[MAX_PATH];
     std::unique_ptr<FFileManagerDeusExe> pFileManager(Misc::GetDataDir(szDataDir) ? new FFileManagerDeusExeDataDir(szDataDir) : new FFileManagerDeusExe);
 
-    //Load after crash-handler setup, while the manager itself remains alive through global teardown.
-    GPluginManager.Load(PROJECTNAME);
+    //Load plugins before appInit so they can hook the entire start-up; must outlive appInit and the launcher. PreAppInit/PostAppInit bracket appInit.
+    CPluginManager Plugins(PROJECTNAME);
     const auto ConfigFactory = FConfigCacheDeusExe::Factory;
     constexpr UBOOL RequireConfig = 1;
     DeusExePluginPreAppInitEventData PreAppInitData = { &Malloc, &Log, &Error, &Warn, pFileManager.get(), ConfigFactory, RequireConfig };
-    GPluginManager.Dispatch(DeusExePluginEvent_PreAppInit, &PreAppInitData);
+    Plugins.Dispatch(DeusExePluginEvent_PreAppInit, &PreAppInitData);
 
     appInit(GPackage, GetCommandLine(),
                 static_cast<FMalloc*>(PreAppInitData.Malloc),
@@ -89,7 +76,7 @@ INT WINAPI WinMain(HINSTANCE /*hInInstance*/, HINSTANCE /*hPrevInstance*/, LPSTR
     wchar_t szLogPath[MAX_PATH];
     CrashReport::SetLogFile(pFileManager->ToModernFileName(szLogPath, Log.Filename, 'w') ? szLogPath : Log.Filename, iCrashLogCount);
 
-    GPluginManager.Dispatch(DeusExePluginEvent_PostAppInit);
+    Plugins.Dispatch(DeusExePluginEvent_PostAppInit);
 
     pFileManager->AfterCoreInit();
 
@@ -101,10 +88,10 @@ INT WINAPI WinMain(HINSTANCE /*hInInstance*/, HINSTANCE /*hPrevInstance*/, LPSTR
     GLazyLoad = !GIsClient;
 
     {
-        CLauncher Launcher(GPluginManager);
+        CLauncher Launcher(Plugins);
     }
 
-    GPluginManager.Dispatch(DeusExePluginEvent_Shutdown); //While the DLLs are still loaded; the global manager unloads them during process teardown
+    Plugins.Dispatch(DeusExePluginEvent_Shutdown); //While the DLLs are still loaded; the manager frees them when it goes out of scope
 
     if (!GIsCriticalError)
     {
