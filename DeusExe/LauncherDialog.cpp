@@ -6,6 +6,9 @@
 #include "FileManagerDeusExe.h"
 #include "resource.h"
 
+//The URL you get sent to when you click the version number
+const wchar_t* const CLauncherDialog::sm_repoURL = L"https://github.com/theastropath/DeusExeModern/releases";
+
 namespace
 {
     /**
@@ -28,7 +31,7 @@ namespace
     {
         assert(hWndDlg);
 
-        static const int s_iLinkIDs[] = { IDC_SAVEFOLDER, IDC_INIFILES1, IDC_INIFILES2 };
+        static const int s_iLinkIDs[] = { IDC_SAVEFOLDER, IDC_INIFILES1, IDC_INIFILES2, IDC_VERSION };
 
         for(const int iLinkID : s_iLinkIDs)
         {
@@ -78,10 +81,11 @@ INT_PTR CALLBACK CLauncherDialog::LauncherDialogProc(HWND hwndDlg,UINT uMsg,WPAR
 
             pThis->m_hWndWebsite = GetDlgItem(hwndDlg, IDC_WEBSITE);
             pThis->m_hWndSaveFolder = GetDlgItem(hwndDlg, IDC_SAVEFOLDER);
+            pThis->m_hWndRepoReleases = GetDlgItem(hwndDlg, IDC_VERSION);
 
-            wchar_t szVersion[64];
-            _snwprintf_s(szVersion, _TRUNCATE, L"Version %s", Misc::GetVersion());
-            SetDlgItemText(hwndDlg,IDC_VERSION,szVersion);
+            wchar_t szVersion[128];
+            _snwprintf_s(szVersion, _TRUNCATE, L"<a href=\"%s\">Version %s</a>", sm_repoURL, Misc::GetVersion());
+            SetWindowText(pThis->m_hWndRepoReleases, szVersion); //Version number now links to the releases page so you can see if there are updates
 
             //Show ini files
             pThis->m_hWndIniFile1 = GetDlgItem(hwndDlg, IDC_INIFILES1);
@@ -152,7 +156,10 @@ INT_PTR CALLBACK CLauncherDialog::LauncherDialogProc(HWND hwndDlg,UINT uMsg,WPAR
                 return TRUE;
             }
 
-            if(pThis && (pNMH->hwndFrom == pThis->m_hWndWebsite || pNMH->hwndFrom == pThis->m_hWndIniFile1 || pNMH->hwndFrom == pThis->m_hWndIniFile2))
+            if(pThis && (pNMH->hwndFrom == pThis->m_hWndWebsite || 
+                         pNMH->hwndFrom == pThis->m_hWndIniFile1 || 
+                         pNMH->hwndFrom == pThis->m_hWndIniFile2 || 
+                         pNMH->hwndFrom == pThis->m_hWndRepoReleases))
             {
                 GConfig->Flush(FALSE);
                 const NMLINK* const pLink = reinterpret_cast<NMLINK*>(lParam);

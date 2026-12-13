@@ -12,6 +12,19 @@ Place the contents of the DeusExe zip file in your Deus Ex 'System' directory. E
 * **`-localdata`** — Uses the game directory, instead of 'Documents', for configuration data, save games, etc. Please make sure you have write permissions.
 * **`-gamename <name>`** — Keeps configuration data, save games, etc. in a subdirectory of that name, so several mods can be played side by side without overwriting each other's settings. For example, `-gamename "GMDXAE"` uses 'Documents\\Deus Ex\\GMDXAE', or the same subdirectory of the game directory when combined with -localdata. Settings are read from and written to '<name>.ini' instead of the game's own ini; the first time a name is used, that file is created from the existing settings.
 
+## Config Files
+
+Depending on the name of the launcher EXE or passed in parameters, different config files will be loaded.  If the System or User INI doesn't exist, it will create a new copy based on the specified fallback method.
+
+| Launcher Name / Options | System INI used | System Fallback | User INI used | User Fallback |
+| ----------------------- | --------------- | --------------- | ------------- | ------------- |
+| DeusEx.exe | DeusEx.ini | Default.ini | User.ini | DefUser.ini |
+| --gamename \<name\> | \<name\>.ini | \<name\>Default.ini, then Default.ini  | \<name\>User.ini | \<name\>DefUser.ini, then User.ini, then DefUser.ini |
+| \<name\>.exe | \<name\>.ini | Default.ini  | \<name\>User.ini | \<name\>DefUser.ini, then User.ini, then DefUser.ini |
+| SYSTEMINI=\<System\> | \<System\> (As provided) | \<System\>Default.ini, then Default.ini | --- | --- |
+| USERINI=\<User\> | --- | --- | <User> (As provided) | User.ini, then DefUser.ini |
+
+
 ## Plugins
 
 Deus Exe can load plugin DLLs of your own before the game starts, and notifies them at each step of the start-up, so a plugin can hook the game from the very beginning. This is meant for tools and mods that need to run native code; nothing needs to be installed for the game itself to work.
@@ -93,6 +106,16 @@ The entry point is called once per event, with a context holding the command lin
 
 
 ## Changelog
+
+### Version 9.0.4.0 (December 13, 2026)
+
+* The launcher will now try to load a User.ini file matching the name of the EXE or the value provided by "--gamename".  If named "DeusEx.exe", the launcher will continue to try loading "User.ini" as the game originally behaves.  If other system or user ini paths are provided as launch parameters, those will be used instead of the files based on the EXE name.  See the "Config Files" section in the README for more details.
+* If the game-specific "User.ini" file (As described above) is not found, it will base the file on the following in the order listed (Whichever is found first):
+  1. A game-specific "DefUser.ini" (Such as "ExeNameDefUser.ini")
+  2. An already existing "User.ini"
+  3. "DefUser.ini"
+* Clicking the version number will now bring you to the DeusExeModern releases page, so it's easier to check for updates
+
 
 ### Version 9.0.3.0 (December 3, 2026)
 

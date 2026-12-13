@@ -15,7 +15,10 @@ private:
     HWND m_hWndIniFile2 = NULL; //!< User.ini
     HWND m_hWndWebsite = NULL;
     HWND m_hWndSaveFolder = NULL;
+    HWND m_hWndRepoReleases = NULL;
     HMONITOR m_hMonitor = NULL;
+
+    static const wchar_t* const sm_repoURL;
 };
 
 
